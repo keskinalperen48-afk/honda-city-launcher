@@ -1,13 +1,13 @@
 package com.hondacity.forxlauncher
 
-import android.Manifest
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.database.ContentObserver
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,38 +19,86 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : AppCompatActivity(), LocationListener {
+class MainActivity : AppCompatActivity() {
 
     private lateinit var tvGreeting: TextView
     private lateinit var tvClock: TextView
     private lateinit var tvDate: TextView
-    private lateinit var tvSpeed: TextView
-    private lateinit var tvDriveStatus: TextView
     private lateinit var ivCar: ImageView
     private lateinit var btnHeadlights: TextView
 
     private val handler = Handler(Looper.getMainLooper())
-    private var locationManager: LocationManager? = null
 
     // 0 = Ön Çapraz, 1 = Yan Profil, 2 = Arka Görünüm
     private var carAngleIndex = 0
-    // 0 = Otomatik (18:30-06:30), 1 = Açık, 2 = Kapalı
+    // 0 = Otomatik (ILL kablosu / parlaklık değişimi / gece modu), 1 = Açık, 2 = Kapalı
     private var headlightMode = 0
-    private var isDrivingMode = false
+    private var hardwareIllState: Boolean? = null
+    private var brightnessIllState: Boolean? = null
+    private var lastBrightness: Int = -1
 
     private val prefs by lazy { getSharedPreferences("honda_city_prefs", Context.MODE_PRIVATE) }
 
     private val clockRunnable = object : Runnable {
         override fun run() {
-            updateClockAndHeadlights()
+            updateClock()
             handler.postDelayed(this, 1000L)
+        }
+    }
+
+    // For-X / Topway / TS10 / FYT ILL (far) yayınlarını dinler
+    private val illReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            when (action) {
+                "com.android.intent.action.ILL_ON" -> hardwareIllState = true
+                "com.android.intent.action.ILL_OFF" -> hardwareIllState = false
+                else -> {
+                    val extras = intent.extras
+                    if (extras != null) {
+                        for (key in listOf("ill", "state", "status", "light", "value", "ILL", "bIll")) {
+                            if (extras.containsKey(key)) {
+                                val v = extras.get(key)
+                                hardwareIllState = when (v) {
+                                    is Boolean -> v
+                                    is Int -> v != 0
+                                    is String -> v == "1" || v.equals("true", true) || v.equals("on", true)
+                                    else -> hardwareIllState
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+            if (headlightMode == 0 && carAngleIndex == 0) {
+                updateCarVisual()
+            }
+        }
+    }
+
+    // ILL kablosu bağlı For-X cihazlarda far açıldığında ekran parlaklığı anında düşer, kapanınca yükselir
+    private val brightnessObserver = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) {
+            super.onChange(selfChange)
+            val current = readScreenBrightness()
+            if (current >= 0) {
+                if (lastBrightness >= 0) {
+                    if (current <= lastBrightness - 12) {
+                        brightnessIllState = true
+                    } else if (current >= lastBrightness + 12) {
+                        brightnessIllState = false
+                    }
+                }
+                lastBrightness = current
+            }
+            if (headlightMode == 0 && carAngleIndex == 0) {
+                updateCarVisual()
+            }
         }
     }
 
@@ -61,25 +109,78 @@ class MainActivity : AppCompatActivity(), LocationListener {
         tvGreeting = findViewById(R.id.tvGreeting)
         tvClock = findViewById(R.id.tvClock)
         tvDate = findViewById(R.id.tvDate)
-        tvSpeed = findViewById(R.id.tvSpeed)
-        tvDriveStatus = findViewById(R.id.tvDriveStatus)
         ivCar = findViewById(R.id.ivCar)
         btnHeadlights = findViewById(R.id.btnHeadlights)
 
+        lastBrightness = readScreenBrightness()
         loadDriverName()
         setupListeners()
+        registerHeadlightSensors()
         updateCarVisual()
-        requestGpsSpeed()
     }
 
     override fun onResume() {
         super.onResume()
         handler.post(clockRunnable)
+        updateCarVisual()
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(clockRunnable)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try { unregisterReceiver(illReceiver) } catch (_: Exception) {}
+        try { contentResolver.unregisterContentObserver(brightnessObserver) } catch (_: Exception) {}
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (headlightMode == 0 && carAngleIndex == 0) {
+            updateCarVisual()
+        }
+    }
+
+    private fun readScreenBrightness(): Int {
+        return try {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    private fun registerHeadlightSensors() {
+        val filter = IntentFilter().apply {
+            addAction("com.tw.ill")
+            addAction("com.tw.car.ill")
+            addAction("com.topway.ill")
+            addAction("com.ts.ill")
+            addAction("com.syu.ms.ill")
+            addAction("com.qf.ill")
+            addAction("com.forx.ill")
+            addAction("com.autochips.ill")
+            addAction("android.intent.action.ILL_STATUS")
+            addAction("com.android.intent.action.ILL_ON")
+            addAction("com.android.intent.action.ILL_OFF")
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(illReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(illReceiver, filter)
+            }
+        } catch (_: Exception) {}
+
+        try {
+            contentResolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS),
+                false,
+                brightnessObserver
+            )
+        } catch (_: Exception) {}
     }
 
     private fun loadDriverName() {
@@ -88,15 +189,11 @@ class MainActivity : AppCompatActivity(), LocationListener {
     }
 
     private fun setupListeners() {
-        // Araca dokununca açı değiştir
         ivCar.setOnClickListener {
-            if (!isDrivingMode) {
-                carAngleIndex = (carAngleIndex + 1) % 3
-                updateCarVisual()
-            }
+            carAngleIndex = (carAngleIndex + 1) % 3
+            updateCarVisual()
         }
 
-        // Far modu değiştir (Oto -> Açık -> Kapalı)
         btnHeadlights.setOnClickListener {
             headlightMode = (headlightMode + 1) % 3
             btnHeadlights.text = when (headlightMode) {
@@ -104,10 +201,10 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 2 -> "Farlar: Kapalı"
                 else -> "Farlar: Oto"
             }
+            carAngleIndex = 0
             updateCarVisual()
         }
 
-        // CarPlay / Android Auto (ZLink / CarLink / TLink)
         findViewById<TextView>(R.id.btnCarLink).setOnClickListener {
             launchFirstAvailable(
                 listOf(
@@ -121,12 +218,10 @@ class MainActivity : AppCompatActivity(), LocationListener {
             )
         }
 
-        // Medya kontrolleri (sistem medya tuşları gönderir)
         findViewById<TextView>(R.id.btnPrev).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
         findViewById<TextView>(R.id.btnPlayPause).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
         findViewById<TextView>(R.id.btnNext).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }
 
-        // 1. Radyo (For-X / TS10 / TS18 / FYT / Allwinner radyo paketleri)
         findViewById<LinearLayout>(R.id.tileRadio).setOnClickListener {
             launchFirstAvailable(
                 listOf(
@@ -141,7 +236,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
             )
         }
 
-        // 2. Telefon / Bluetooth Arama
         findViewById<LinearLayout>(R.id.tilePhone).setOnClickListener {
             launchFirstAvailable(
                 listOf(
@@ -155,7 +249,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
             )
         }
 
-        // 3. Navigasyon
         findViewById<LinearLayout>(R.id.tileNav).setOnClickListener {
             launchFirstAvailable(
                 listOf(
@@ -168,7 +261,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
             )
         }
 
-        // 4. Müzik
         findViewById<LinearLayout>(R.id.tileMusic).setOnClickListener {
             launchFirstAvailable(
                 listOf(
@@ -182,25 +274,20 @@ class MainActivity : AppCompatActivity(), LocationListener {
             )
         }
 
-        // 5. Tüm Uygulamalar (App Drawer)
         findViewById<LinearLayout>(R.id.tileApps).setOnClickListener {
             showAppDrawerDialog()
         }
 
-        // 6. Ayarlar (Sürücü adı düzenleme veya Android sistem ayarları)
         findViewById<LinearLayout>(R.id.tileSettings).setOnClickListener {
             showSettingsDialog()
         }
     }
 
-    private fun updateClockAndHeadlights() {
+    private fun updateClock() {
         val now = Date()
         val tr = Locale("tr", "TR")
         tvClock.text = SimpleDateFormat("HH:mm", tr).format(now)
         tvDate.text = SimpleDateFormat("dd.MM.yyyy EEEE", tr).format(now)
-        if (headlightMode == 0 && carAngleIndex == 0 && !isDrivingMode) {
-            updateCarVisual()
-        }
     }
 
     private fun isHeadlightsOn(): Boolean {
@@ -208,61 +295,28 @@ class MainActivity : AppCompatActivity(), LocationListener {
             1 -> true
             2 -> false
             else -> {
-                val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                hour >= 18 || hour < 6
+                // 1) For-X ILL donanım yayını
+                hardwareIllState?.let { return it }
+                // 2) For-X ILL parlaklık düşüşü / yükselişi
+                brightnessIllState?.let { return it }
+                // 3) Android sistem Gece Modu
+                val nightFlags = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                if (nightFlags == Configuration.UI_MODE_NIGHT_YES) return true
+                // 4) Başlangıçta ekran zaten kısık parlaklıktaysa (< 115)
+                val b = readScreenBrightness()
+                b in 1..114
             }
         }
     }
 
     private fun updateCarVisual() {
         val resId = when {
-            isDrivingMode -> R.drawable.car_rear
             carAngleIndex == 0 && isHeadlightsOn() -> R.drawable.car_front_night
             carAngleIndex == 0 -> R.drawable.car_front_day
             carAngleIndex == 1 -> R.drawable.car_side
             else -> R.drawable.car_rear
         }
         ivCar.setImageResource(resId)
-    }
-
-    private fun requestGpsSpeed() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION),
-                1001
-            )
-            return
-        }
-        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        try {
-            locationManager?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 1f, this)
-        } catch (_: Exception) {
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 1001 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            requestGpsSpeed()
-        }
-    }
-
-    override fun onLocationChanged(location: Location) {
-        val speedKmh = (location.speed * 3.6f).toInt().coerceAtLeast(0)
-        tvSpeed.text = "$speedKmh km/sa"
-        val moving = speedKmh >= 5
-        if (moving != isDrivingMode) {
-            isDrivingMode = moving
-            tvDriveStatus.text = if (moving) "Sürüş Modu" else "Park Halinde"
-            updateCarVisual()
-        }
     }
 
     private fun sendMediaKey(keyCode: Int) {

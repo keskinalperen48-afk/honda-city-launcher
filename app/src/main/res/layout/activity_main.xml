@@ -7,7 +7,7 @@
     android:orientation="horizontal"
     android:padding="16dp">
 
-    <!-- SOL PANEL: Araç Sahnesi, Saat, Canlı Hız ve Kısayollar -->
+    <!-- SOL PANEL: Araç Sahnesi, Saat, Chrome CITY Logosu ve Alt Kısayollar -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
@@ -17,12 +17,12 @@
         android:orientation="vertical"
         android:padding="20dp">
 
-        <!-- Üst Bilgi: Hoşgeldin, Saat, Tarih ve Hız -->
+        <!-- Üst Bilgi: Hoşgeldin, Saat, Tarih ve Chrome CITY Logosu -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="top">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -58,45 +58,15 @@
                     android:textSize="14sp" />
             </LinearLayout>
 
-            <!-- Sağ Üst: Honda City Badge & Canlı GPS Hız -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:gravity="end">
-
-                <TextView
-                    android:id="@+id/tvModelBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
-                    android:text="HONDA CITY"
-                    android:textColor="@color/text_primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvSpeed"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="0 km/sa"
-                    android:textColor="@color/accent_champagne"
-                    android:textSize="26sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvDriveStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Park Halinde"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
+            <!-- Sağ Üst: Orijinal Chrome CITY Logosu -->
+            <ImageView
+                android:id="@+id/ivCityLogo"
+                android:layout_width="112dp"
+                android:layout_height="28dp"
+                android:layout_marginTop="4dp"
+                android:scaleType="fitEnd"
+                android:src="@drawable/logo_city"
+                android:contentDescription="CITY" />
         </LinearLayout>
 
         <!-- Orta: 2008 Honda City İnteraktif Araç Görseli -->
@@ -112,7 +82,7 @@
                 android:layout_height="match_parent"
                 android:scaleType="fitCenter"
                 android:src="@drawable/car_front_day"
-                android:contentDescription="2008 Honda City" />
+                android:contentDescription="Honda City" />
 
             <TextView
                 android:id="@+id/tvAngleHint"
