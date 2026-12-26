@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_root">#0B0D11</color>
+    <color name="bg_panel">#141820</color>
+    <color name="bg_tile">#1A202B</color>
+    <color name="bg_tile_stroke">#2B3445</color>
+    <color name="accent_honda">#E11D48</color>
+    <color name="accent_champagne">#D4BC8B</color>
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#94A3B8</color>
+</resources>

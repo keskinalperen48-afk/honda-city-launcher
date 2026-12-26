@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Honda City Launcher</string>
+    <string name="default_greeting">Hoşgeldin</string>
+    <string name="media_prompt">Şu an ne dinlemek istersin?</string>
+    <string name="media_sub">Müzik veya radyo başlatmak için dokun</string>
+    <string name="tile_radio">Radyo</string>
+    <string name="tile_phone">Telefon</string>
+    <string name="tile_nav">Navigasyon</string>
+    <string name="tile_music">Müzik</string>
+    <string name="tile_apps">Uygulamalar</string>
+    <string name="tile_settings">Ayarlar</string>
+</resources>

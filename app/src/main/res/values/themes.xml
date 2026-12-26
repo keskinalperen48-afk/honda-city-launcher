@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HondaCityLauncher" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/bg_root</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="colorPrimary">@color/accent_honda</item>
+        <item name="colorSecondary">@color/accent_champagne</item>
+    </style>
+</resources>
